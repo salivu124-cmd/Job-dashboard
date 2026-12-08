@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Job Dashboard</title>
+<style>
+:root {
+  --bg:#f4f1ea; --surface:#fff; --text:#23282b; --muted:#68727a; --line:#ddd8cc; --accent:#1d5c7a; --accent-text:#fff;
+  --c-Saved:#68727a; --c-Applied:#1d5c7a; --c-Called:#8a5a00; --c-Interview:#6b3fa0; --c-Offer:#1f7a45; --c-Rejected:#b3261e;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:#16191b; --surface:#1f2427; --text:#e7ebed; --muted:#9aa5ac; --line:#2f373b; --accent:#5db4de; --accent-text:#0d1417;
+    --c-Saved:#9aa5ac; --c-Applied:#5db4de; --c-Called:#e0b04a; --c-Interview:#b794e6; --c-Offer:#5fd08a; --c-Rejected:#f08a83;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg:#16191b; --surface:#1f2427; --text:#e7ebed; --muted:#9aa5ac; --line:#2f373b; --accent:#5db4de; --accent-text:#0d1417;
+  --c-Saved:#9aa5ac; --c-Applied:#5db4de; --c-Called:#e0b04a; --c-Interview:#b794e6; --c-Offer:#5fd08a; --c-Rejected:#f08a83;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,sans-serif;padding:20px 14px 40px}
+main{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+h1{margin:0;font-size:1.7rem}
+.sub{color:var(--muted);margin:4px 0 0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:8px;padding:10px 12px;cursor:pointer;text-align:left;font:inherit;color:var(--text)}
+.stat.on{outline:2px solid var(--accent)}
+.stat b{display:block;font-size:1.7rem}
+.stat span{color:var(--muted);font-size:.9rem}
+form{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)}
+input,select,textarea{font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);width:100%}
+.wide{grid-column:1/-1}
+button.primary{font:inherit;font-weight:700;padding:10px 18px;border-radius:6px;border:0;background:var(--accent);color:var(--accent-text);cursor:pointer;justify-self:start;align-self:end}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse;min-width:640px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.85rem;color:var(--muted);font-weight:600}
+tr:last-child td{border-bottom:0}
+td select{width:auto;padding:4px 6px;font-weight:700;color:var(--c)}
+.note{color:var(--muted);font-size:.9rem}
+.del{background:none;border:0;color:var(--muted);cursor:pointer;font-size:1.1rem;padding:4px 8px}
+.del:hover{color:var(--c-Rejected)}
+.empty{padding:22px;text-align:center;color:var(--muted)}
+.btns{display:flex;gap:10px}
+button.cancel{font:inherit;padding:10px 18px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--text);cursor:pointer}
+.edit{background:none;border:1px solid var(--line);border-radius:6px;color:var(--accent);cursor:pointer;padding:4px 10px;font:inherit;font-size:.85rem}
+td.act{white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Job Dashboard</h1>
+    <p class="sub">Track every application, call and interview in one place.</p>
+  </header>
+
+  <section class="stats" id="stats" aria-label="Filter by status"></section>
+
+  <form id="form">
+    <label>Company<input id="company" required placeholder="e.g. Transgulf"></label>
+    <label>City<select id="city"></select></label>
+    <label>Platform<select id="platform"></select></label>
+    <label>Date<input id="date" type="date"></label>
+    <label>Status<select id="status"></select></label>
+    
+    <div class="wide btns"><button class="primary" type="submit" id="submitBtn">Add job</button><button type="button" class="cancel" id="cancelBtn" hidden>Cancel</button></div>
+  </form>
+
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Company</th><th>Job</th><th>Platform</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden>No jobs here yet. Add one above.</div>
+  </div>
+</main>
+
+<script>
+const STATUSES=["Saved","Applied","Called","Interview","Offer","Rejected"];
+const KEY="job-dashboard-v1";
+let jobs=[],filter="All",editId=null;
+const ROLE="Storekeeper";
+const PLATFORMS=["LinkedIn","Expatriates","Mourjan","Indeed"];
+const CITIES=["Riyadh","Jeddah","Dammam","Khobar","Dhahran","Jubail","Makkah","Madinah","Yanbu","Taif","Tabuk","Abha","Khamis Mushait","Buraidah","Hail","Najran","Jazan","Al Ahsa","Al Kharj","Qatif","Ras Tanura","Rabigh","Sakaka","Arar","Al Baha"];
+
+const seed=[
+ {id:1,company:"Eventum Exhibition",role:"Storekeeper",city:"",date:"",platform:"",status:"Called"},
+ {id:2,company:"Transgulf Ready Mix Concrete",role:"Storekeeper",city:"",date:"2026-10-18",platform:"",status:"Interview"}
+];
+
+function load(){
+  try{const s=localStorage.getItem(KEY);if(s){jobs=JSON.parse(s);return}}catch(e){}
+  jobs=seed.slice();
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(jobs))}catch(e){}}
+function esc(t){const d=document.createElement("div");d.textContent=t;return d.innerHTML}
+
+function render(){
+  const stats=document.getElementById("stats");
+  const all=[["All",jobs.length]].concat(STATUSES.map(s=>[s,jobs.filter(j=>j.status===s).length]));
+  stats.innerHTML=all.map(([s,n])=>`<button type="button" class="stat ${filter===s?"on":""}" data-f="${s}" style="--c:var(--c-${s},var(--accent))"><b>${n}</b><span>${s}</span></button>`).join("");
+  stats.querySelectorAll("button").forEach(b=>b.onclick=()=>{filter=b.dataset.f;render()});
+
+  const list=jobs.filter(j=>filter==="All"||j.status===filter).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+  document.getElementById("empty").hidden=list.length>0;
+  document.getElementById("rows").innerHTML=list.map(j=>`<tr>
+    <td><b>${esc(j.company)}</b><br><span class="note">${esc(j.city||"")}</span></td>
+    <td>${esc(j.role)}</td>
+    <td>${esc(j.platform||"-")}</td>
+    <td>${esc(j.date||"-")}</td>
+    <td><select data-id="${j.id}" style="--c:var(--c-${j.status})" aria-label="Status">${STATUSES.map(s=>`<option ${s===j.status?"selected":""}>${s}</option>`).join("")}</select></td>
+    
+    <td class="act"><button class="edit" data-edit="${j.id}">Edit</button> <button class="del" data-del="${j.id}" aria-label="Delete job">✕</button></td></tr>`).join("");
+  document.querySelectorAll("td select").forEach(s=>s.onchange=()=>{jobs.find(j=>j.id==s.dataset.id).status=s.value;save();render()});
+  document.querySelectorAll(".del").forEach(b=>b.onclick=()=>{jobs=jobs.filter(j=>j.id!=b.dataset.del);if(editId==b.dataset.del)resetForm();save();render()});
+  document.querySelectorAll(".edit").forEach(b=>b.onclick=()=>startEdit(b.dataset.edit));
+}
+
+document.getElementById("status").innerHTML=STATUSES.map(s=>`<option>${s}</option>`).join("");
+document.getElementById("city").innerHTML='<option value="">Select city</option>'+CITIES.map(c=>`<option>${c}</option>`).join("");
+document.getElementById("platform").innerHTML='<option value="">Select platform</option>'+PLATFORMS.map(p=>`<option>${p}</option>`).join("");
+document.getElementById("status").value="Applied";
+document.getElementById("date").value=new Date().toISOString().slice(0,10);
+function resetForm(){
+  editId=null;
+  document.getElementById("form").reset();
+  document.getElementById("status").value="Applied";
+  document.getElementById("date").value=new Date().toISOString().slice(0,10);
+  document.getElementById("submitBtn").textContent="Add job";
+  document.getElementById("cancelBtn").hidden=true;
+}
+function startEdit(id){
+  const j=jobs.find(x=>x.id==id);if(!j)return;
+  editId=j.id;
+  const c=document.getElementById("city");
+  if(j.city&&![...c.options].some(o=>o.value===j.city)){c.add(new Option(j.city,j.city))}
+  document.getElementById("company").value=j.company;
+  c.value=j.city||"";
+  document.getElementById("date").value=j.date||"";
+  document.getElementById("status").value=j.status;
+  document.getElementById("platform").value=j.platform||"";
+  document.getElementById("submitBtn").textContent="Save changes";
+  document.getElementById("cancelBtn").hidden=false;
+  document.getElementById("form").scrollIntoView({behavior:"smooth",block:"start"});
+  document.getElementById("status").focus();
+}
+document.getElementById("cancelBtn").onclick=resetForm;
+document.getElementById("form").onsubmit=e=>{
+  e.preventDefault();
+  const v=id=>document.getElementById(id).value.trim();
+  const data={company:v("company"),role:ROLE,city:v("city"),platform:v("platform"),date:v("date"),status:v("status")};
+  if(editId){Object.assign(jobs.find(j=>j.id===editId),data)}else{jobs.push(Object.assign({id:Date.now()},data))}
+  save();resetForm();render();
+};
+load();render();
+</script>
+</body>
+</html>
